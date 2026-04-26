@@ -1,0 +1,27 @@
+# Git
+.git/
+.gitignore
+
+# Build artifacts (will be rebuilt inside Docker)
+node_modules/
+**/node_modules/
+**/dist/
+**/.turbo/
+**/coverage/
+
+# Env / secrets — never in image
+.env
+.env.*
+!.env.example
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.idea/
+.vscode/
+
+# infra / CI source (not needed in runtime image)
+infra/
+.github/
