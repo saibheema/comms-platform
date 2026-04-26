@@ -1,0 +1,51 @@
+steps:
+  # Build intake-api
+  - name: 'gcr.io/cloud-builders/docker'
+    id: build-intake-api
+    args:
+      - build
+      - -f
+      - apps/intake-api/Dockerfile
+      - -t
+      - us-central1-docker.pkg.dev/$PROJECT_ID/comms/intake-api:$COMMIT_SHA
+      - -t
+      - us-central1-docker.pkg.dev/$PROJECT_ID/comms/intake-api:latest
+      - .
+
+  # Build dispatch-worker
+  - name: 'gcr.io/cloud-builders/docker'
+    id: build-dispatch-worker
+    args:
+      - build
+      - -f
+      - apps/dispatch-worker/Dockerfile
+      - -t
+      - us-central1-docker.pkg.dev/$PROJECT_ID/comms/dispatch-worker:$COMMIT_SHA
+      - -t
+      - us-central1-docker.pkg.dev/$PROJECT_ID/comms/dispatch-worker:latest
+      - .
+
+  # Build reminder-service
+  - name: 'gcr.io/cloud-builders/docker'
+    id: build-reminder-service
+    args:
+      - build
+      - -f
+      - apps/reminder-service/Dockerfile
+      - -t
+      - us-central1-docker.pkg.dev/$PROJECT_ID/comms/reminder-service:$COMMIT_SHA
+      - -t
+      - us-central1-docker.pkg.dev/$PROJECT_ID/comms/reminder-service:latest
+      - .
+
+images:
+  - us-central1-docker.pkg.dev/$PROJECT_ID/comms/intake-api:$COMMIT_SHA
+  - us-central1-docker.pkg.dev/$PROJECT_ID/comms/intake-api:latest
+  - us-central1-docker.pkg.dev/$PROJECT_ID/comms/dispatch-worker:$COMMIT_SHA
+  - us-central1-docker.pkg.dev/$PROJECT_ID/comms/dispatch-worker:latest
+  - us-central1-docker.pkg.dev/$PROJECT_ID/comms/reminder-service:$COMMIT_SHA
+  - us-central1-docker.pkg.dev/$PROJECT_ID/comms/reminder-service:latest
+
+options:
+  machineType: E2_HIGHCPU_8
+  logging: CLOUD_LOGGING_ONLY
