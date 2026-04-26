@@ -1,0 +1,124 @@
+name: Build & Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+env:
+  PROJECT_ID: unicon-494419
+  REGION: us-central1
+  REGISTRY: us-central1-docker.pkg.dev/unicon-494419/comms
+
+jobs:
+  build-and-deploy:
+    name: Build images & deploy to Cloud Run
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write   # required for Workload Identity Federation
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Authenticate to Google Cloud
+        id: auth
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: projects/664984131730/locations/global/workloadIdentityPools/github-pool/providers/github-provider
+          service_account: comms-github-actions@unicon-494419.iam.gserviceaccount.com
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Configure Docker for Artifact Registry
+        run: gcloud auth configure-docker ${{ env.REGION }}-docker.pkg.dev --quiet
+
+      - name: Set short SHA
+        run: echo "SHORT_SHA=${GITHUB_SHA::7}" >> $GITHUB_ENV
+
+      # ── Build images ───────────────────────────────────────────────────────
+      - name: Build intake-api image
+        run: |
+          docker build \
+            -f apps/intake-api/Dockerfile \
+            -t ${{ env.REGISTRY }}/intake-api:${{ env.SHORT_SHA }} \
+            -t ${{ env.REGISTRY }}/intake-api:latest \
+            .
+
+      - name: Build dispatch-worker image
+        run: |
+          docker build \
+            -f apps/dispatch-worker/Dockerfile \
+            -t ${{ env.REGISTRY }}/dispatch-worker:${{ env.SHORT_SHA }} \
+            -t ${{ env.REGISTRY }}/dispatch-worker:latest \
+            .
+
+      - name: Build reminder-service image
+        run: |
+          docker build \
+            -f apps/reminder-service/Dockerfile \
+            -t ${{ env.REGISTRY }}/reminder-service:${{ env.SHORT_SHA }} \
+            -t ${{ env.REGISTRY }}/reminder-service:latest \
+            .
+
+      # ── Push images ────────────────────────────────────────────────────────
+      - name: Push images to Artifact Registry
+        run: |
+          docker push ${{ env.REGISTRY }}/intake-api:${{ env.SHORT_SHA }}
+          docker push ${{ env.REGISTRY }}/intake-api:latest
+          docker push ${{ env.REGISTRY }}/dispatch-worker:${{ env.SHORT_SHA }}
+          docker push ${{ env.REGISTRY }}/dispatch-worker:latest
+          docker push ${{ env.REGISTRY }}/reminder-service:${{ env.SHORT_SHA }}
+          docker push ${{ env.REGISTRY }}/reminder-service:latest
+
+      # ── Deploy to Cloud Run ────────────────────────────────────────────────
+      - name: Deploy intake-api
+        run: |
+          gcloud run deploy comms-intake-api \
+            --image=${{ env.REGISTRY }}/intake-api:${{ env.SHORT_SHA }} \
+            --region=${{ env.REGION }} \
+            --service-account=comms-intake-api@${{ env.PROJECT_ID }}.iam.gserviceaccount.com \
+            --allow-unauthenticated \
+            --min-instances=0 --max-instances=3 \
+            --memory=512Mi --cpu=1 \
+            --set-env-vars="GCP_PROJECT_ID=${{ env.PROJECT_ID }},PUBSUB_TOPIC_DISPATCH=comms-dispatch" \
+            --project=${{ env.PROJECT_ID }} \
+            --quiet
+
+      - name: Deploy dispatch-worker
+        run: |
+          gcloud run deploy comms-dispatch-worker \
+            --image=${{ env.REGISTRY }}/dispatch-worker:${{ env.SHORT_SHA }} \
+            --region=${{ env.REGION }} \
+            --service-account=comms-dispatch-worker@${{ env.PROJECT_ID }}.iam.gserviceaccount.com \
+            --no-allow-unauthenticated \
+            --min-instances=0 --max-instances=3 \
+            --memory=512Mi --cpu=1 \
+            --set-env-vars="GCP_PROJECT_ID=${{ env.PROJECT_ID }}" \
+            --project=${{ env.PROJECT_ID }} \
+            --quiet
+
+      - name: Deploy reminder-service
+        run: |
+          gcloud run deploy comms-reminder-service \
+            --image=${{ env.REGISTRY }}/reminder-service:${{ env.SHORT_SHA }} \
+            --region=${{ env.REGION }} \
+            --service-account=comms-reminder-svc@${{ env.PROJECT_ID }}.iam.gserviceaccount.com \
+            --no-allow-unauthenticated \
+            --min-instances=0 --max-instances=2 \
+            --memory=512Mi --cpu=1 \
+            --set-env-vars="GCP_PROJECT_ID=${{ env.PROJECT_ID }}" \
+            --project=${{ env.PROJECT_ID }} \
+            --quiet
+
+      - name: Print service URLs
+        run: |
+          echo "=== Deployed Service URLs ==="
+          gcloud run services describe comms-intake-api \
+            --region=${{ env.REGION }} --project=${{ env.PROJECT_ID }} \
+            --format='value(status.url)'
+          gcloud run services describe comms-dispatch-worker \
+            --region=${{ env.REGION }} --project=${{ env.PROJECT_ID }} \
+            --format='value(status.url)'
