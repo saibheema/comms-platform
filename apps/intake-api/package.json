@@ -1,0 +1,28 @@
+{
+  "name": "@comms/intake-api",
+  "version": "0.0.1",
+  "private": true,
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/index.js",
+    "lint": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@comms/firebase-client": "*",
+    "@comms/providers": "*",
+    "@comms/types": "*",
+    "@fastify/sensible": "^6.0.4",
+    "@google-cloud/pubsub": "^4.4.0",
+    "@google-cloud/tasks": "^5.3.0",
+    "fastify": "^5.8.5",
+    "firebase-admin": "^12.1.0",
+    "zod": "^3.23.8"
+  },
+  "devDependencies": {
+    "tsx": "^4.11.0",
+    "typescript": "^5.4.5",
+    "vitest": "^1.6.0"
+  }
+}
